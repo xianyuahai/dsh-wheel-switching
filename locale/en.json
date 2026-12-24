@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Wheel model switching",
+    "description": "Scroll over the model name or reasoning-effort caption in the composer to switch with a wheel picker after a configurable wait. Existing conversations can ask for confirmation, and successful changes can be undone. Choose which models appear in the model wheel on this plugin's page. Settings live in the DSH profile configuration and can be edited on the page or in the config file; switching uses DSH's session model selection. Tested with DSH 0.3.0-rc.2 and dependent on its composer DOM."
+  }
+}

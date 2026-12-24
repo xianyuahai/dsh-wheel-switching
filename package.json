@@ -1,0 +1,65 @@
+{
+  "name": "dsh-wheel-switching",
+  "version": "0.1.0",
+  "description": "Scroll over the model name or reasoning effort in the DeepSeek Harness composer to switch them with a wheel picker.",
+  "license": "MIT",
+  "author": "LiHai",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/xianyuahai/dsh-wheel-switching.git"
+  },
+  "homepage": "https://github.com/xianyuahai/dsh-wheel-switching#readme",
+  "bugs": {
+    "url": "https://github.com/xianyuahai/dsh-wheel-switching/issues"
+  },
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "model-switch",
+    "reasoning-effort"
+  ],
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "check": "npm test && node scripts/verify-package.mjs"
+  },
+  "engines": {
+    "dsh": "^0.3.0-rc.2"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/schemastery": "^3.20.0"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "docs/images/*.png",
+    "README.md",
+    "README.zh-CN.md",
+    "LICENSE"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-api-session-controller",
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-model-selection",
+        "@deepseek-ai/dsh-client-ui-settings"
+      ]
+    }
+  }
+}
