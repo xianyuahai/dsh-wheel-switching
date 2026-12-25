@@ -118,6 +118,11 @@ environment allows and explicitly leave the rest unverified. Do not write
    ```
 
    Do not commit an npm token.
+   If the first release is submitted with `npm stage publish`, npm creates a
+   public `0.0.0-stage` placeholder and points `latest` at it until the staged
+   version is approved. `npm view dsh-wheel-switching version` reports
+   `0.0.0-stage` during that window. After approval, `latest` moves to the real
+   version; the placeholder remains in the version list and can be ignored.
 4. Create the GitHub release for that tag. The publish workflow runs the checks
    and skips `npm publish` because the version is already on npm.
 5. Configure trusted publishing on npmjs.com before the next release:
