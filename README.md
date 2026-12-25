@@ -39,7 +39,7 @@ Replace `web` with another profile name if needed. The package ships its browser
 To test a build that is not in the npm registry, create a tarball with `npm pack`, then install that file into a disposable or test profile:
 
 ```sh
-dsh plugin --profile web add ./dsh-wheel-switching-0.1.0.tgz
+dsh plugin --profile web add ./dsh-wheel-switching-0.1.1.tgz
 ```
 
 ## Use

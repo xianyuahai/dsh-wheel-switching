@@ -37,7 +37,7 @@ dsh plugin --profile web add dsh-wheel-switching
 如果要测试尚未发布到 npm 的构建，先用 `npm pack` 生成 tarball，再把文件装进测试 profile：
 
 ```sh
-dsh plugin --profile web add ./dsh-wheel-switching-0.1.0.tgz
+dsh plugin --profile web add ./dsh-wheel-switching-0.1.1.tgz
 ```
 
 ## 使用
