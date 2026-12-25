@@ -103,13 +103,43 @@ environment allows and explicitly leave the rest unverified. Do not write
 1. Create the public repository under the owner named in `package.json`, then
    push `main`. Verify the repository URL, homepage, and issues URL actually
    resolve. The CI workflow must pass.
-2. Create the annotated tag and GitHub release matching the package version,
-   for example `v0.1.0`.
-3. From a clean checkout at that tag, run the checks again and publish to npm
-   as the package owner with two-factor authentication enabled. Do not commit
-   an npm token. Configure npm trusted publishing after the first release when
-   possible.
-4. In a fresh environment, install the published package by name with
+2. Create the annotated tag matching the package version, for example `v0.1.0`,
+   and push it. For the first release, wait to create the GitHub release until
+   after the manual npm publish in step 3: publishing a release triggers the
+   workflow, which cannot publish the first version itself.
+3. Publish the first version from a clean checkout at that tag. Trusted
+   publishing cannot create a new package, so the first publish is manual. Run
+   the checks again and publish as the package owner with two-factor
+   authentication enabled:
+
+   ```sh
+   npm run check
+   npm publish --access public
+   ```
+
+   Do not commit an npm token.
+4. Create the GitHub release for that tag. The publish workflow runs the checks
+   and skips `npm publish` because the version is already on npm.
+5. Configure trusted publishing on npmjs.com before the next release:
+   - Open the package settings, then **Trusted publishing**, and add a
+     **GitHub Actions** publisher.
+   - Use user or organization `xianyuahai`, repository `dsh-wheel-switching`,
+     and workflow filename `publish.yml`.
+   - Check **Allow npm publish**. Configurations created after 2026-09-03 allow
+     only staged publishing by default.
+   - A new trusted publisher must complete its first successful publish within
+     two days, so add it when the next version is ready.
+   - Optionally name a GitHub environment in both the trusted publisher and the
+     workflow job to require manual approval before publishing.
+6. For every later release, bump `package.json`, commit, create and push the
+   annotated tag, then create the GitHub release. The release triggers
+   `.github/workflows/publish.yml`, which validates the tag against the package
+   version, runs `npm run check`, and publishes with
+   `npm publish --access public` using OIDC. No npm token or secret is stored
+   in the repository, and provenance is generated automatically for the public
+   package. The workflow skips the publish step when the version already exists
+   on npm.
+7. In a fresh environment, install the published package by name with
    `dsh plugin --profile web add dsh-wheel-switching`, confirm the installed
    version, and repeat the smoke checks. The README install instructions are
    part of the release and must work from the registry package.
