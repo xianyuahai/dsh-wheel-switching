@@ -11,6 +11,7 @@ import z from '@deepseek-ai/schemastery'
 export const Config = z.object({
   confirm: z.boolean().default(true).volatile(),
   settleMs: z.number().min(200).max(10000).default(1000).volatile(),
+  skipPermissionRiskConfirmation: z.boolean().default(false).volatile(),
   modelWheel: z.object({
     default: z.boolean().default(true),
     providers: z.dict(z.boolean()).default({}),

@@ -1,7 +1,7 @@
 {
   "name": "dsh-wheel-switching",
   "version": "0.1.0",
-  "description": "Scroll over the model name or reasoning effort in the DeepSeek Harness composer to switch them with a wheel picker.",
+  "description": "Scroll over the model, reasoning effort, workspace, mode, or permission controls in the DeepSeek Harness composer to switch them with a wheel picker.",
   "license": "MIT",
   "author": "LiHai",
   "repository": {
@@ -17,7 +17,10 @@
     "dsh",
     "dsh-plugin",
     "model-switch",
-    "reasoning-effort"
+    "reasoning-effort",
+    "workspace-switch",
+    "agent-preset",
+    "permission-switch"
   ],
   "type": "module",
   "scripts": {
@@ -58,7 +61,10 @@
         "@deepseek-ai/dsh-api-session-controller",
         "@deepseek-ai/dsh-client-ui-conversation",
         "@deepseek-ai/dsh-client-ui-model-selection",
-        "@deepseek-ai/dsh-client-ui-settings"
+        "@deepseek-ai/dsh-client-ui-settings",
+        "@deepseek-ai/dsh-client-ui-workspace",
+        "@deepseek-ai/dsh-client-ui-agent-preset",
+        "@deepseek-ai/dsh-client-ui-permission-presets"
       ]
     }
   }

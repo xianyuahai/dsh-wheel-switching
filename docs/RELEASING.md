@@ -55,6 +55,20 @@ check passes.
 - Scrolling over the model name opens the model drum; scrolling over the
   reasoning-effort caption opens the effort drum. The highlighted row matches
   the wheel direction and the drum does not wrap.
+- Scrolling over the workspace, Agent-preset mode, and permission controls opens
+  their drums with the host's current choices. Workspace switching carries the
+  typed draft to the new workspace. Mode switching changes the displayed preset
+  before a turn starts. Permission switching follows the host catalog.
+- While a turn is running, a permission switch through the drum shows the
+  plugin confirmation only when DSH's risk confirmation will not take over.
+  Cancelling it leaves permission unchanged. With the plugin's skip setting
+  enabled, the plugin confirmation takes over for Full access and Auto review;
+  after the turn ends, no plugin confirmation appears. With the plugin
+  confirmation switch off, running permission switches apply directly.
+- Switching to Full access or Auto review through the permission drum opens the
+  DSH risk confirmation by default. The plugin prompt must not appear at the
+  same time. With the skip setting enabled, the plugin confirmation appears
+  while a turn is running and the switch runs directly after it is confirmed.
 - A new blank conversation applies the selection after the configured wait. A
   conversation with content shows the confirmation prompt when enabled, and
   **Switch**, **Cancel**, Escape, and an outside click behave as documented.

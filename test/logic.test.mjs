@@ -37,6 +37,15 @@ const api = vm.runInNewContext(`${block[1]}\n({
   selectionForModel,
   currentSignature,
   needsSwitchConfirmation,
+  needsPluginSwitchConfirmation,
+  permissionNeedsRiskConfirmation,
+  needsPermissionSwitchConfirmation,
+  buildWorkspaceChoices,
+  buildAgentPresetChoices,
+  buildPermissionChoices,
+  initialChoiceIndex,
+  choiceKeyFromLabel,
+  matchMenuItemIndex,
   undoEntryForChange,
   shouldClearUndoForSend,
   selectionAvailableInCatalog,
@@ -44,6 +53,7 @@ const api = vm.runInNewContext(`${block[1]}\n({
   createUndoController,
   normalizeSettleMs,
   normalizeConfirm,
+  normalizeSkipPermissionRiskConfirmation,
   formatSettleSeconds,
   DEFAULT_SETTLE_MS,
   MIN_SETTLE_MS,
@@ -304,9 +314,11 @@ test('preferences read from configuration fall back to defaults and drop malform
   assert.equal(empty.modelWheel.default, true)
   assert.equal(empty.confirm, true)
   assert.equal(empty.settleMs, 1000)
+  assert.equal(empty.skipPermissionRiskConfirmation, false)
   const bad = api.preferencesFromConfig({
     confirm: 'no',
     settleMs: 'slow',
+    skipPermissionRiskConfirmation: 'yes',
     modelWheel: {
       default: 'yes',
       providers: { p: true, q: 'yes', '': true },
@@ -315,6 +327,7 @@ test('preferences read from configuration fall back to defaults and drop malform
   })
   assert.equal(bad.confirm, true)
   assert.equal(bad.settleMs, 1000)
+  assert.equal(bad.skipPermissionRiskConfirmation, false)
   assert.equal(bad.modelWheel.default, true)
   assert.deepEqual(dumpRules(bad.modelWheel), { default: true, providers: [['p', true]], models: [['p\u0000a', false]] })
   assert.equal(api.preferencesFromConfig({ settleMs: 999999 }).settleMs, 10000)
@@ -322,6 +335,7 @@ test('preferences read from configuration fall back to defaults and drop malform
   assert.equal(partial.modelWheel.default, false)
   assert.equal(partial.confirm, true)
   assert.equal(partial.settleMs, 1000)
+  assert.equal(partial.skipPermissionRiskConfirmation, false)
 })
 
 test('default preferences use a 1 second wait with confirmation on', () => {
@@ -329,6 +343,7 @@ test('default preferences use a 1 second wait with confirmation on', () => {
   assert.equal('direction' in prefs, false)
   assert.equal(prefs.confirm, true)
   assert.equal(prefs.settleMs, api.DEFAULT_SETTLE_MS)
+  assert.equal(prefs.skipPermissionRiskConfirmation, false)
   assert.equal(api.DEFAULT_SETTLE_MS, 1000)
 })
 
@@ -347,6 +362,10 @@ test('settle delay is clamped to 0.2–10 seconds in 0.1 second steps', () => {
   assert.equal(api.normalizeConfirm(true), true)
   assert.equal(api.normalizeConfirm(undefined), true)
   assert.equal(api.normalizeConfirm('no'), true)
+  assert.equal(api.normalizeSkipPermissionRiskConfirmation(true), true)
+  assert.equal(api.normalizeSkipPermissionRiskConfirmation(false), false)
+  assert.equal(api.normalizeSkipPermissionRiskConfirmation('yes'), false)
+  assert.equal(api.normalizeSkipPermissionRiskConfirmation(undefined), false)
 })
 
 function createFakeConfigForm(initial = {}) {
@@ -392,6 +411,7 @@ test('preferences store uses defaults while loading and applies accepted configu
   assert.equal(store.getSnapshot().status, 'loading')
   assert.equal(store.getSnapshot().confirm, true)
   assert.equal(store.getSnapshot().settleMs, 1000)
+  assert.equal(store.getSnapshot().skipPermissionRiskConfirmation, false)
   assert.equal(store.getSnapshot().modelWheel.default, true)
   const updates = []
   const unsubscribe = store.subscribe(() => { updates.push(store.getSnapshot()) })
@@ -400,6 +420,7 @@ test('preferences store uses defaults while loading and applies accepted configu
     value: {
       confirm: false,
       settleMs: 1500,
+      skipPermissionRiskConfirmation: true,
       modelWheel: { default: false, providers: { p: true }, models: {} },
     },
   })
@@ -407,6 +428,7 @@ test('preferences store uses defaults while loading and applies accepted configu
   assert.equal(ready.status, 'ready')
   assert.equal(ready.confirm, false)
   assert.equal(ready.settleMs, 1500)
+  assert.equal(ready.skipPermissionRiskConfirmation, true)
   assert.equal(ready.modelWheel.default, false)
   assert.equal(ready.modelWheel.providers.get('p'), true)
   assert.equal(updates.length, 1)
@@ -442,8 +464,11 @@ test('preferences store writes config fields and keeps optimistic values until a
     models: { p: { m: false } },
   }])
   assert.deepEqual(dumpRules(store.getSnapshot().modelWheel), dumpRules(rules))
+  await store.setSkipPermissionRiskConfirmation(true)
+  assert.deepEqual(form.calls[3], ['skipPermissionRiskConfirmation', true])
+  assert.equal(store.getSnapshot().skipPermissionRiskConfirmation, true)
   await store.setSettleMs(1600)
-  assert.equal(form.calls.length, 3)
+  assert.equal(form.calls.length, 4)
   store.dispose()
 })
 
@@ -724,6 +749,141 @@ test('needsSwitchConfirmation requires a prompt for non-blank or active sessions
   assert.equal(api.needsSwitchConfirmation(null), true)
 })
 
+test('the plugin confirmation applies to model and effort switches only', () => {
+  const fresh = {
+    blank: true,
+    running: false,
+    awaitingFirstTurn: false,
+    pendingSubmissions: [],
+  }
+  const nonBlank = { ...fresh, blank: false }
+  assert.equal(api.needsPluginSwitchConfirmation('model', fresh, true), false)
+  assert.equal(api.needsPluginSwitchConfirmation('model', nonBlank, true), true)
+  assert.equal(api.needsPluginSwitchConfirmation('model', nonBlank, false), false)
+  assert.equal(api.needsPluginSwitchConfirmation('effort', nonBlank, true), true)
+  assert.equal(api.needsPluginSwitchConfirmation('permission', nonBlank, true), false)
+  assert.equal(api.needsPluginSwitchConfirmation('workspace', nonBlank, true), false)
+  assert.equal(api.needsPluginSwitchConfirmation('agentPreset', nonBlank, true), false)
+})
+
+test('only the host-risk permission presets need confirmation', () => {
+  assert.equal(api.permissionNeedsRiskConfirmation('danger-full-access'), true)
+  assert.equal(api.permissionNeedsRiskConfirmation('auto'), true)
+  assert.equal(api.permissionNeedsRiskConfirmation('read-only'), false)
+  assert.equal(api.permissionNeedsRiskConfirmation('workspace-write'), false)
+  assert.equal(api.permissionNeedsRiskConfirmation('custom'), false)
+  assert.equal(api.permissionNeedsRiskConfirmation(undefined), false)
+})
+
+test('running permission switches use the plugin prompt only when the host risk prompt does not take over', () => {
+  const running = { running: true }
+  const idle = { running: false }
+  assert.equal(api.needsPermissionSwitchConfirmation('workspace-write', running, true, false), true)
+  assert.equal(api.needsPermissionSwitchConfirmation('read-only', running, true, true), true)
+  assert.equal(api.needsPermissionSwitchConfirmation('danger-full-access', running, true, false), false)
+  assert.equal(api.needsPermissionSwitchConfirmation('auto', running, true, false), false)
+  assert.equal(api.needsPermissionSwitchConfirmation('danger-full-access', running, true, true), true)
+  assert.equal(api.needsPermissionSwitchConfirmation('auto', running, true, true), true)
+  assert.equal(api.needsPermissionSwitchConfirmation('workspace-write', idle, true, false), false)
+  assert.equal(api.needsPermissionSwitchConfirmation('danger-full-access', idle, true, true), false)
+  assert.equal(api.needsPermissionSwitchConfirmation('workspace-write', running, false, false), false)
+  assert.equal(api.needsPermissionSwitchConfirmation('workspace-write', undefined, true, false), false)
+  assert.equal(api.needsPermissionSwitchConfirmation('workspace-write', null, true, false), false)
+})
+
+test('workspace choices use stored titles, the localized default, and current labels', () => {
+  const choices = api.buildWorkspaceChoices([
+    { workspaceId: 'w1', title: null, path: '/one' },
+    { workspaceId: 'w2', title: 'Two', path: '/two' },
+    { workspaceId: 'w3', title: '', path: '' },
+  ], '默认工作区')
+  assert.deepEqual(plain(choices), [
+    { key: 'w1', label: '默认工作区', detail: '/one' },
+    { key: 'w2', label: 'Two', detail: '/two' },
+    { key: 'w3', label: '默认工作区' },
+  ])
+  assert.equal(api.choiceKeyFromLabel(choices, 'Two'), 'w2')
+  assert.equal(api.choiceKeyFromLabel(choices, '  默认工作区  '), undefined)
+  assert.equal(api.choiceKeyFromLabel(choices, 'missing'), undefined)
+  assert.deepEqual(plain(api.buildWorkspaceChoices(undefined, 'Default')), [])
+})
+
+test('agent preset choices mirror healthy roster filtering and localized built-ins', () => {
+  const presets = [
+    { id: 'chat' },
+    { id: 'standard', isDefault: true },
+    { id: 'ptc' },
+    { id: 'minimal' },
+    { id: 'custom', name: 'Custom', description: 'Own copy' },
+    { id: 'ptc-named', name: 'Named PTC', description: 'Own PTC' },
+    { id: 'broken', broken: 'bad' },
+  ]
+  const translate = key => `T:${key}`
+  const all = api.buildAgentPresetChoices(presets, true, translate)
+  assert.deepEqual(plain(all.map(choice => choice.key)), ['chat', 'standard', 'ptc', 'minimal', 'custom', 'ptc-named'])
+  assert.equal(all.find(choice => choice.key === 'standard').label, 'T:presetStandardName')
+  assert.equal(all.find(choice => choice.key === 'standard').detail, 'T:presetStandardDescription')
+  assert.equal(all.find(choice => choice.key === 'custom').label, 'Custom')
+  assert.equal(all.find(choice => choice.key === 'ptc').label, 'T:presetPtcName')
+  const hiddenTools = api.buildAgentPresetChoices(presets, false, translate)
+  assert.deepEqual(plain(hiddenTools.map(choice => choice.key)), ['chat', 'standard', 'custom', 'ptc-named'])
+  assert.deepEqual(plain(api.buildAgentPresetChoices(undefined, true, translate)), [])
+})
+
+test('permission choices preserve official labels, descriptions, and the Auto badge', () => {
+  const options = [
+    { value: 'read-only', name: 'read-only', description: 'read only description' },
+    { value: 'workspace-write', name: 'Workspace Write', description: 'workspace description' },
+    { value: 'danger-full-access', name: 'Full access', description: 'full description' },
+    { value: 'auto', name: 'auto', description: 'host auto description' },
+    { value: 'custom', name: 'Custom Preset', description: 'custom description' },
+  ]
+  const zh = {
+    'preset.readOnly': '仅可查看',
+    'preset.workspaceWrite': '工作区内修改',
+    'preset.fullAccess': '完全权限',
+    'auto.label': '自动审查',
+    'auto.badge': 'EXP',
+    'auto.description': '自动审查说明',
+  }
+  const choices = api.buildPermissionChoices(options, key => zh[key] ?? key)
+  assert.deepEqual(plain(choices[0]), { key: 'read-only', label: '仅可查看', detail: 'read only description' })
+  assert.deepEqual(plain(choices[1]), { key: 'workspace-write', label: '工作区内修改', detail: 'workspace description' })
+  assert.deepEqual(plain(choices[2]), { key: 'danger-full-access', label: '完全权限', detail: 'full description' })
+  assert.deepEqual(plain(choices[3]), { key: 'auto', label: '自动审查', detail: '自动审查说明', badge: 'EXP' })
+  assert.deepEqual(plain(choices[4]), { key: 'custom', label: 'Custom Preset', detail: 'custom description' })
+  const fallback = api.buildPermissionChoices([
+    { value: 'read-only', name: 'Read Only' },
+    { value: 'auto', name: 'auto' },
+  ], undefined)
+  assert.equal(fallback[0].label, 'Read Only')
+  assert.equal(fallback[1].label, 'Auto review')
+  assert.equal(fallback[1].badge, 'EXP')
+  assert.deepEqual(plain(api.buildPermissionChoices(undefined, () => '')), [])
+})
+
+test('simple choices start next to the current row and skip absent rows', () => {
+  const choices = [{ key: 'a' }, { key: 'b' }, { key: 'c' }]
+  assert.equal(api.initialChoiceIndex(choices, 'b', 1), 2)
+  assert.equal(api.initialChoiceIndex(choices, 'b', -1), 0)
+  assert.equal(api.initialChoiceIndex(choices, 'a', -1), -1)
+  assert.equal(api.initialChoiceIndex(choices, 'c', 1), -1)
+  assert.equal(api.initialChoiceIndex(choices, 'missing', 1), 0)
+  assert.equal(api.initialChoiceIndex(choices, 'missing', -1), 2)
+  assert.equal(api.initialChoiceIndex([], undefined, 1), -1)
+})
+
+test('official menu targets validate labels and fall back to an expected index only when it matches', () => {
+  const items = ['标准模式说明', '聊天模式说明', '标准模式扩展说明']
+  assert.equal(api.matchMenuItemIndex(items, 0, '标准模式'), 0)
+  assert.equal(api.matchMenuItemIndex(items, 2, '聊天模式'), 1)
+  assert.equal(api.matchMenuItemIndex(items, 0, '聊天模式'), 1)
+  assert.equal(api.matchMenuItemIndex(['标准模式说明'], 0, '标准模式'), 0)
+  assert.equal(api.matchMenuItemIndex(['标准模式说明', '标准模式扩展'], 0, '标准模式'), 0)
+  assert.equal(api.matchMenuItemIndex(['其他'], 0, '标准模式'), -1)
+  assert.equal(api.matchMenuItemIndex(['其他'], 1, ''), -1)
+})
+
 test('selection builders omit a missing effort and model choices keep the default effort', () => {
   const current = { provider: 'p', model: 'm', reasoningEffort: 'low' }
   assert.deepEqual({ ...api.selectionForEffort(current, { id: undefined }) }, { provider: 'p', model: 'm' })
@@ -904,10 +1064,27 @@ test('the plugin keeps both wheels on the existing slots and stores settings in 
   assert.match(source, /'settings\.allProviders'/)
   assert.match(source, /'picker\.modelLabel'/)
   assert.match(source, /'picker\.effortLabel'/)
+  assert.match(source, /'picker\.workspaceLabel'/)
+  assert.match(source, /'picker\.agentPresetLabel'/)
+  assert.match(source, /'picker\.permissionLabel'/)
   assert.match(source, /'confirm\.title\.model'/)
   assert.match(source, /'confirm\.title\.effort'/)
+  assert.match(source, /'confirm\.title\.permission'/)
+  assert.match(source, /'confirm\.hint\.permission'/)
   assert.match(source, /'settings\.confirmLabel'/)
   assert.match(source, /'settings\.settleLabel'/)
+  assert.match(source, /'settings\.permissionTitle'/)
+  assert.match(source, /'settings\.skipPermissionRiskLabel'/)
+  assert.match(source, /skipPermissionRiskConfirmation/)
+  assert.match(source, /permissionNeedsRiskConfirmation/)
+  assert.match(source, /needsPermissionSwitchConfirmation/)
+  assert.match(source, /activateOfficialMenuItem/)
+  assert.match(source, /data-dsw-wheel-menu-hidden/)
+  assert.match(source, /dsw-icon-agent-preset-outline-regular/)
+  assert.match(source, /dsw-icon-folder-open-regular/)
+  assert.match(source, /needsPluginSwitchConfirmation/)
+  assert.match(source, /pendingKey/)
+  assert.match(source, /skipPermissionRiskConfirmation = settings\.skipPermissionRiskConfirmation === true/)
   assert.match(source, /const DEFAULT_SETTLE_MS = 1000/)
   assert.match(source, /delay: preferences\.getSnapshot\(\)\.settleMs/)
   assert.match(source, /preferences\.getSnapshot\(\)\.confirm/)
@@ -924,6 +1101,7 @@ test('the host half declares the volatile profile configuration', () => {
   assert.match(hostSource, /export const Config = z\.object\(/)
   assert.match(hostSource, /confirm: z\.boolean\(\)\.default\(true\)\.volatile\(\)/)
   assert.match(hostSource, /settleMs: z\.number\(\)\.min\(200\)\.max\(10000\)\.default\(1000\)\.volatile\(\)/)
+  assert.match(hostSource, /skipPermissionRiskConfirmation: z\.boolean\(\)\.default\(false\)\.volatile\(\)/)
   assert.match(hostSource, /modelWheel: z\.object\(/)
   assert.match(hostSource, /providers: z\.dict\(z\.boolean\(\)\)\.default\(\{\}\)/)
   assert.match(hostSource, /models: z\.dict\(z\.dict\(z\.boolean\(\)\)\)\.default\(\{\}\)/)

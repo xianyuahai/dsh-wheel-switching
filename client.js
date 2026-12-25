@@ -28,8 +28,11 @@ window.__ModuleLoader__.load({
     const CONFIG_ENTRY_ID = 'wheel-switching'
     const zh = {
       'settings.switchTitle': '切换确认与等待时间',
-      'settings.confirmLabel': '非空白会话切换前显示确认提示',
-      'settings.confirmHint': '非空白会话指已有内容、正在生成，或首轮尚未开始的对话。关闭后这些会话也会直接切换。',
+      'settings.confirmLabel': '切换前显示确认提示',
+      'settings.confirmHint': '非空白会话指已有内容、正在生成，或首轮尚未开始的对话。模型和推理等级在非空白会话切换前提示；权限在当前轮运行中切换、且 DSH 风险确认不会接管时提示。关闭后这些切换都直接执行。',
+      'settings.permissionTitle': '权限切换',
+      'settings.skipPermissionRiskLabel': '跳过权限切换时的 DSH 风险确认',
+      'settings.skipPermissionRiskHint': '仅影响滚轮切换。默认关闭：切到完全权限或自动审查时显示 DSH 的风险确认；开启后直接执行 /permission，不再显示该确认。若当前轮正在运行，改由插件的确认提示补位。',
       'settings.settleLabel': '停手后等待时间',
       'settings.settleUnit': '秒',
       'settings.settleHint': '范围 0.2–10 秒，默认 1 秒；停手达到该时间后提交，或显示确认提示。',
@@ -51,13 +54,23 @@ window.__ModuleLoader__.load({
       'error.sessionInUse': '当前会话已被占用，可能是其他正在运行的 DSH 导致的（如其他 dsh web、桌面端），请退出其他正在运行的 DSH 后重试。',
       'error.effort': '切换推理等级失败：{message}',
       'error.model': '切换模型失败：{message}',
+      'error.workspace': '切换工作区失败：{message}',
+      'error.agentPreset': '切换模式失败：{message}',
+      'error.permission': '切换权限失败：{message}',
+      'error.menuUnavailable': '无法通过官方选择菜单完成切换，请重试。',
+      'error.permissionUnavailable': '当前会话无法执行权限切换命令。',
       'picker.modelLabel': '选择模型',
       'picker.effortLabel': '选择推理等级',
+      'picker.workspaceLabel': '选择工作区',
+      'picker.agentPresetLabel': '选择模式',
+      'picker.permissionLabel': '选择访问权限',
       'picker.defaultEffort': '默认',
       'confirm.title.model': '确认切换模型？',
       'confirm.title.effort': '确认切换推理等级？',
+      'confirm.title.permission': '确认切换权限？',
       'confirm.target': '切换到 {target}',
       'confirm.hint': '当前对话已有内容或正在生成，切换将在下一次请求生效。',
+      'confirm.hint.permission': '当前轮次仍在运行，权限切换会影响后续的工具调用或模型步骤。',
       'confirm.confirm': '确认切换',
       'confirm.cancel': '取消',
       'undo.aria': '撤回上次模型或推理等级切换',
@@ -66,8 +79,11 @@ window.__ModuleLoader__.load({
     }
     const en = {
       'settings.switchTitle': 'Switch confirmation and wait',
-      'settings.confirmLabel': 'Ask before switching in non-blank conversations',
-      'settings.confirmHint': 'Non-blank conversations have content, a running turn, or an admitted first turn. When off, those conversations switch directly too.',
+      'settings.confirmLabel': 'Ask before switching',
+      'settings.confirmHint': 'Non-blank conversations have content, a running turn, or an admitted first turn. Model and effort switches ask in non-blank conversations; permission switches ask while a turn is running and the DSH risk confirmation does not take over. When off, these switches apply directly.',
+      'settings.permissionTitle': 'Permission switching',
+      'settings.skipPermissionRiskLabel': 'Skip the DSH risk confirmation for permission switching',
+      'settings.skipPermissionRiskHint': 'Affects wheel switching only. Off by default: switching to Full access or Auto review shows the DSH risk confirmation. When on, the command runs directly through /permission with no system confirmation. While a turn is running, the plugin confirmation takes its place.',
       'settings.settleLabel': 'Wait after scrolling stops',
       'settings.settleUnit': 'seconds',
       'settings.settleHint': 'Between 0.2 and 10 seconds; defaults to 1 second. After this wait the selection is submitted or the prompt shown.',
@@ -89,13 +105,23 @@ window.__ModuleLoader__.load({
       'error.sessionInUse': 'This session is already in use, possibly by another running DSH instance (such as dsh web or the desktop app). Quit other running DSH instances and try again.',
       'error.effort': 'Failed to change reasoning effort: {message}',
       'error.model': 'Failed to change model: {message}',
+      'error.workspace': 'Failed to change workspace: {message}',
+      'error.agentPreset': 'Failed to change mode: {message}',
+      'error.permission': 'Failed to change permissions: {message}',
+      'error.menuUnavailable': 'Could not complete the switch through the official menu. Try again.',
+      'error.permissionUnavailable': 'This session cannot run the permission switching command.',
       'picker.modelLabel': 'Choose model',
       'picker.effortLabel': 'Choose reasoning effort',
+      'picker.workspaceLabel': 'Choose workspace',
+      'picker.agentPresetLabel': 'Choose mode',
+      'picker.permissionLabel': 'Choose access permissions',
       'picker.defaultEffort': 'Default',
       'confirm.title.model': 'Switch model?',
       'confirm.title.effort': 'Switch reasoning effort?',
+      'confirm.title.permission': 'Switch permissions?',
       'confirm.target': 'Switch to {target}',
       'confirm.hint': 'This conversation has content or is still running. The switch applies to the next request.',
+      'confirm.hint.permission': 'A turn is still running; the permission change applies to subsequent tool calls or model steps.',
       'confirm.confirm': 'Switch',
       'confirm.cancel': 'Cancel',
       'undo.aria': 'Undo the last model or reasoning effort switch',
@@ -263,6 +289,11 @@ window.__ModuleLoader__.load({
       return typeof value === 'boolean' ? value : true
     }
 
+    /** Skipping the host risk confirmation is opt-in. */
+    function normalizeSkipPermissionRiskConfirmation(value) {
+      return value === true
+    }
+
     function formatSettleSeconds(settleMs) {
       return String(settleMs / 1000)
     }
@@ -272,6 +303,7 @@ window.__ModuleLoader__.load({
         modelWheel: normalizeModelRules(undefined),
         confirm: true,
         settleMs: DEFAULT_SETTLE_MS,
+        skipPermissionRiskConfirmation: false,
       }
     }
 
@@ -332,6 +364,7 @@ window.__ModuleLoader__.load({
         modelWheel: modelRulesFromConfig(source.modelWheel),
         confirm: normalizeConfirm(source.confirm),
         settleMs: normalizeSettleMs(source.settleMs),
+        skipPermissionRiskConfirmation: normalizeSkipPermissionRiskConfirmation(source.skipPermissionRiskConfirmation),
       }
     }
 
@@ -360,6 +393,7 @@ window.__ModuleLoader__.load({
       const publish = () => {
         if (preferences.confirm === snapshot.confirm &&
             preferences.settleMs === snapshot.settleMs &&
+            preferences.skipPermissionRiskConfirmation === snapshot.skipPermissionRiskConfirmation &&
             status === snapshot.status &&
             writable === snapshot.writable &&
             saveError === snapshot.saveError &&
@@ -418,6 +452,14 @@ window.__ModuleLoader__.load({
           const value = normalizeSettleMs(settleMs)
           if (value === preferences.settleMs) return Promise.resolve(false)
           return write('settleMs', value, { ...preferences, settleMs: value })
+        },
+        setSkipPermissionRiskConfirmation: (skip) => {
+          const value = normalizeSkipPermissionRiskConfirmation(skip)
+          if (value === preferences.skipPermissionRiskConfirmation) return Promise.resolve(false)
+          return write('skipPermissionRiskConfirmation', value, {
+            ...preferences,
+            skipPermissionRiskConfirmation: value,
+          })
         },
         prune: (groups, failures) => {
           if (status !== 'ready' || !writable) return 0
@@ -638,6 +680,178 @@ window.__ModuleLoader__.load({
       if (snapshot.running === true) return true
       if (snapshot.awaitingFirstTurn === true) return true
       return Array.isArray(snapshot.pendingSubmissions) && snapshot.pendingSubmissions.length > 0
+    }
+
+    /**
+     * The plugin's own confirmation belongs to model/effort switching only.
+     * Workspace, Agent-preset and permission selection follow the official
+     * selector path; permission risk is handled by the host dialog unless the
+     * user explicitly opted out.
+     */
+    function needsPluginSwitchConfirmation(kind, snapshot, confirmEnabled) {
+      if (kind !== 'model' && kind !== 'effort') return false
+      return confirmEnabled === true && needsSwitchConfirmation(snapshot)
+    }
+
+    /** The host gates these two permission presets behind a risk acknowledgement. */
+    function permissionNeedsRiskConfirmation(value) {
+      return value === 'danger-full-access' || value === 'auto'
+    }
+
+    /**
+     * A running turn needs the plugin's permission confirmation only when no
+     * host risk confirmation will cover the target. The plugin confirmation
+     * switch applies to this fallback as well.
+     */
+    function needsPermissionSwitchConfirmation(targetValue, snapshot, confirmEnabled, skipPermissionRiskConfirmation) {
+      if (confirmEnabled !== true) return false
+      if (snapshot === null || snapshot === undefined || snapshot.running !== true) return false
+      if (permissionNeedsRiskConfirmation(targetValue) && skipPermissionRiskConfirmation !== true) return false
+      return true
+    }
+
+    const PERMISSION_PRESET_LABEL_KEYS = {
+      'read-only': 'preset.readOnly',
+      'workspace-write': 'preset.workspaceWrite',
+      'danger-full-access': 'preset.fullAccess',
+    }
+    const PERMISSION_DEFAULT_LABELS = {
+      'read-only': 'Read Only',
+      'workspace-write': 'Workspace Write',
+      'danger-full-access': 'Full access',
+    }
+    const AGENT_PRESET_COPY = {
+      standard: ['presetStandardName', 'presetStandardDescription'],
+      chat: ['presetChatName', 'presetChatDescription'],
+      ptc: ['presetPtcName', 'presetPtcDescription'],
+      minimal: ['presetMinimalName', 'presetMinimalDescription'],
+      cordis: ['presetCordisName', 'presetCordisDescription'],
+    }
+
+    function translateOr(translate, key, fallback) {
+      if (typeof translate !== 'function') return fallback
+      try {
+        const value = translate(key)
+        return typeof value === 'string' && value !== '' && value !== key ? value : fallback
+      } catch {
+        return fallback
+      }
+    }
+
+    function displayPresetName(name) {
+      if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(name)) return name
+      return name.split('-').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ')
+    }
+
+    /** Mirror the official permission label resolution, with a host-locale lookup. */
+    function displayPermissionName(value, name, translate) {
+      if (value === 'auto') return translateOr(translate, 'auto.label', 'Auto review')
+      const key = Object.prototype.hasOwnProperty.call(PERMISSION_PRESET_LABEL_KEYS, value)
+        ? PERMISSION_PRESET_LABEL_KEYS[value]
+        : undefined
+      const supplied = typeof name === 'string' && name !== '' ? name : value
+      if (key !== undefined && (supplied === value || supplied === PERMISSION_DEFAULT_LABELS[value])) {
+        return translateOr(translate, key, PERMISSION_DEFAULT_LABELS[value])
+      }
+      return displayPresetName(supplied)
+    }
+
+    /**
+     * Build one choice per listed workspace. The official picker title rule is
+     * a stored title, otherwise the localized default-workspace name.
+     */
+    function buildWorkspaceChoices(items, defaultName) {
+      if (!Array.isArray(items)) return []
+      return items.map((item) => {
+        const title = typeof item.title === 'string' && item.title !== '' ? item.title : defaultName
+        const detail = typeof item.path === 'string' && item.path !== '' ? item.path : undefined
+        return {
+          key: item.workspaceId,
+          label: title || item.path || item.workspaceId,
+          ...(detail === undefined ? {} : { detail }),
+        }
+      })
+    }
+
+    /**
+     * Build the same healthy roster the official chips show, including the
+     * developer-tools filter for the shipped PTC/minimal presets.
+     */
+    function buildAgentPresetChoices(presets, developerTools, translate) {
+      if (!Array.isArray(presets)) return []
+      const choices = []
+      for (const preset of presets) {
+        if (preset === null || preset === undefined || preset.broken !== undefined) continue
+        const copy = preset.name === undefined && Object.prototype.hasOwnProperty.call(AGENT_PRESET_COPY, preset.id)
+          ? AGENT_PRESET_COPY[preset.id]
+          : undefined
+        const builtIn = copy !== undefined
+        if ((preset.id === 'ptc' || preset.id === 'minimal') && builtIn && developerTools === false) continue
+        const fallbackName = preset.name ?? preset.id
+        const label = copy === undefined
+          ? fallbackName
+          : translateOr(translate, copy[0], fallbackName)
+        const detail = copy === undefined
+          ? (typeof preset.description === 'string' ? preset.description : undefined)
+          : translateOr(translate, copy[1], preset.description)
+        choices.push({ key: preset.id, label, ...(detail === undefined ? {} : { detail }) })
+      }
+      return choices
+    }
+
+    /** Build one choice per host permission preset, preserving official copy and badges. */
+    function buildPermissionChoices(options, translate) {
+      if (!Array.isArray(options)) return []
+      return options.map((option) => {
+        const value = option.value
+        const label = displayPermissionName(value, option.name, translate)
+        let detail = typeof option.description === 'string' && option.description !== '' ? option.description : undefined
+        let badge
+        if (value === 'auto') {
+          detail = translateOr(translate, 'auto.description', detail)
+          badge = translateOr(translate, 'auto.badge', 'EXP')
+        }
+        return { key: value, label, ...(detail === undefined ? {} : { detail }), ...(badge === undefined ? {} : { badge }) }
+      })
+    }
+
+    /** One step from the current row; an absent current row starts at the near end. */
+    function initialChoiceIndex(choices, currentKey, direction) {
+      if (!Array.isArray(choices) || choices.length === 0) return -1
+      const current = choices.findIndex(choice => choice.key === currentKey)
+      if (current === -1) return direction > 0 ? 0 : choices.length - 1
+      return moveChoiceIndex(current, direction, choices.length, false)
+    }
+
+    /** Resolve the current row from the visible trigger label when it is unambiguous. */
+    function choiceKeyFromLabel(choices, label) {
+      if (!Array.isArray(choices) || typeof label !== 'string') return undefined
+      const normalized = label.trim()
+      if (normalized === '') return undefined
+      const matches = choices.filter(choice => choice.label === normalized)
+      return matches.length === 1 ? matches[0].key : undefined
+    }
+
+    /**
+     * Choose an official menu item by label, falling back to the expected
+     * index only when that item's label confirms the target. This prevents a
+     * reordered menu from applying the wrong option.
+     */
+    function matchMenuItemIndex(items, expectedIndex, expectedLabel) {
+      if (!Array.isArray(items)) return -1
+      const labels = items.map(item => {
+        if (typeof item === 'string') return item.trim()
+        return typeof item?.label === 'string' ? item.label.trim() : ''
+      })
+      const target = typeof expectedLabel === 'string' ? expectedLabel.trim() : ''
+      if (target !== '') {
+        const matches = []
+        labels.forEach((label, index) => { if (label.startsWith(target)) matches.push(index) })
+        if (matches.length === 1) return matches[0]
+        if (matches.includes(expectedIndex)) return expectedIndex
+        return -1
+      }
+      return expectedIndex >= 0 && expectedIndex < items.length ? expectedIndex : -1
     }
 
     /** Build a reversible record for a completed selection change, or null when nothing changed. */
@@ -893,6 +1107,9 @@ window.__ModuleLoader__.load({
     ]
 
     const STYLE_TEXT = `
+html[data-dsw-wheel-menu-hidden="true"] [role="menu"] {
+  visibility: hidden !important;
+}
 .dsh-wheel-switching__settings {
   box-sizing: border-box;
   display: grid;
@@ -918,6 +1135,9 @@ window.__ModuleLoader__.load({
   color: var(--dsw-alias-label-secondary);
   font-size: 12px;
   line-height: 1.5;
+}
+.dsh-wheel-switching__hint[data-tone="warn"] {
+  color: var(--dsw-alias-state-warn-label);
 }
 .dsh-wheel-switching__section {
   display: grid;
@@ -1119,10 +1339,27 @@ window.__ModuleLoader__.load({
   color: var(--dsw-alias-label-primary);
   font-weight: 500;
 }
+.dsh-wheel-switching__picker-line {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+}
 .dsh-wheel-switching__picker-name {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.dsh-wheel-switching__picker-badge {
+  flex: none;
+  padding: 0 5px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 999px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 14px;
 }
 .dsh-wheel-switching__picker-sub {
   overflow: hidden;
@@ -1397,6 +1634,12 @@ window.__ModuleLoader__.load({
      */
     function locateWheelTarget(target) {
       if (!(target instanceof Element)) return null
+      const model = locateModelTarget(target)
+      if (model !== null) return model
+      return locateSelectorTarget(target)
+    }
+
+    function locateModelTarget(target) {
       const trigger = target.closest('button[aria-haspopup="menu"]')
       if (trigger === null) return null
       const label = trigger.querySelector('[data-provider-id][data-model-id]')
@@ -1414,6 +1657,37 @@ window.__ModuleLoader__.load({
       if (effort === null || effort.tagName !== 'SPAN' || effort.textContent.trim() === '') return null
       if (!effort.contains(target)) return null
       return { trigger, sessionId, kind: 'effort' }
+    }
+
+    /**
+     * Locate the workspace, Agent-preset and permission triggers through their
+     * slot markers and icons. Workspace and mode can be present before a
+     * Session exists; permission is scoped to a Session like the model seat.
+     */
+    function locateSelectorTarget(target) {
+      const permissionSlot = target.closest('[data-slot="conversation.input.permission"]')
+      if (permissionSlot !== null) {
+        const trigger = target.closest('button')
+        if (trigger === null || !permissionSlot.contains(trigger)) return null
+        const scope = trigger.closest('[data-conversation-session]')
+        const sessionId = scope === null ? '' : (scope.getAttribute('data-conversation-session') ?? '')
+        if (sessionId === '') return null
+        return { trigger, sessionId, kind: 'permission' }
+      }
+      const composer = target.closest('[data-composer-seat]')
+        ?? target.closest('[data-slot="conversation.composer"]')
+      if (composer === null) return null
+      const trigger = target.closest('button[aria-haspopup="menu"]')
+      if (trigger === null || !trigger.contains(target)) return null
+      const scope = trigger.closest('[data-conversation-session]')
+      const sessionId = scope === null ? '' : (scope.getAttribute('data-conversation-session') ?? '')
+      if (trigger.querySelector('svg[data-icon="dsw-icon-folder-open-regular"]') !== null) {
+        return { trigger, sessionId, kind: 'workspace' }
+      }
+      if (trigger.querySelector('svg[data-icon="dsw-icon-agent-preset-outline-regular"]') !== null) {
+        return { trigger, sessionId, kind: 'agentPreset' }
+      }
+      return null
     }
 
     function providerLabel(group, translate) {
@@ -1436,6 +1710,131 @@ window.__ModuleLoader__.load({
           (groups, failures) => preferences.prune(groups, failures),
         )
         catalogStore.load()
+        let agentPresetState = { status: 'idle', presets: [] }
+        let permissionCatalogState = { status: 'idle', options: [] }
+        let agentPresetLoad = 0
+        let permissionCatalogLoad = 0
+
+        const remoteAgentPresets = () => {
+          try {
+            return (typeof ctx.get === 'function' ? ctx.get('remote.agentPresets') : undefined)
+              ?? ctx.remote?.agentPresets
+          } catch {
+            return undefined
+          }
+        }
+        const remotePermissionPresets = () => {
+          try {
+            return (typeof ctx.get === 'function' ? ctx.get('remote.permissionPresets') : undefined)
+              ?? ctx.remote?.permissionPresets
+          } catch {
+            return undefined
+          }
+        }
+        const workspaceService = () => {
+          try {
+            return typeof ctx.get === 'function' ? ctx.get('workspaces') : undefined
+          } catch {
+            return undefined
+          }
+        }
+        const hostTranslator = namespace => (key) => {
+          try {
+            return ctx.locale.bind(namespace)(key)
+          } catch {
+            return ''
+          }
+        }
+
+        const loadAgentPresets = async () => {
+          const remote = remoteAgentPresets()
+          if (remote === undefined || typeof remote.list !== 'function') {
+            agentPresetState = { status: 'unavailable', presets: [] }
+            return
+          }
+          const request = ++agentPresetLoad
+          agentPresetState = { ...agentPresetState, status: 'loading' }
+          try {
+            const result = await remote.list()
+            if (request !== agentPresetLoad) return
+            if (result?.ok !== true) {
+              agentPresetState = { status: 'error', presets: agentPresetState.presets }
+              return
+            }
+            agentPresetState = {
+              status: 'ready',
+              presets: Array.isArray(result.value?.presets) ? result.value.presets : [],
+            }
+          } catch {
+            if (request !== agentPresetLoad) return
+            agentPresetState = { status: 'error', presets: agentPresetState.presets }
+          }
+        }
+
+        const loadPermissionCatalog = async () => {
+          const remote = remotePermissionPresets()
+          if (remote === undefined || typeof remote.catalog !== 'function') {
+            permissionCatalogState = { status: 'unavailable', options: [] }
+            return
+          }
+          const request = ++permissionCatalogLoad
+          permissionCatalogState = { ...permissionCatalogState, status: 'loading' }
+          try {
+            const result = await remote.catalog()
+            if (request !== permissionCatalogLoad) return
+            if (result?.ok !== true) {
+              permissionCatalogState = { status: 'error', options: permissionCatalogState.options }
+              return
+            }
+            permissionCatalogState = {
+              status: 'ready',
+              options: Array.isArray(result.value?.options) ? result.value.options : [],
+            }
+          } catch {
+            if (request !== permissionCatalogLoad) return
+            permissionCatalogState = { status: 'error', options: permissionCatalogState.options }
+          }
+        }
+
+        ctx.inject(['remote.agentPresets'], () => {
+          void loadAgentPresets()
+          return () => { agentPresetLoad += 1 }
+        })
+        ctx.inject(['remote.permissionPresets'], () => {
+          void loadPermissionCatalog()
+          return () => { permissionCatalogLoad += 1 }
+        })
+
+        ctx.effect(() => {
+          const disposers = []
+          const listen = (event, listener) => {
+            try {
+              const off = ctx.remote.$on(event, listener)
+              if (typeof off === 'function') disposers.push(off)
+            } catch {
+              // Forwarded events are optional; an explicit wheel gesture still retries the catalog.
+            }
+          }
+          listen('settings/document-updated', () => { void loadAgentPresets() })
+          listen('permission-presets/catalog-changed', () => { void loadPermissionCatalog() })
+          try {
+            const off = ctx.on('connection/reset', () => {
+              void loadAgentPresets()
+              void loadPermissionCatalog()
+            })
+            if (typeof off === 'function') disposers.push(off)
+          } catch {
+            // Connection reset is optional.
+          }
+          void loadAgentPresets()
+          void loadPermissionCatalog()
+          return () => {
+            agentPresetLoad += 1
+            permissionCatalogLoad += 1
+            for (const dispose of disposers) dispose()
+          }
+        }, 'wheel-switching: selector catalogs')
+
         ctx.effect(() => {
           let pruned = false
           const unsubscribe = preferences.subscribe(() => {
@@ -1471,7 +1870,8 @@ window.__ModuleLoader__.load({
 
         let wheelState = { sign: 0, carry: 0 }
         let lastWheelAt = 0
-        let lastWheelSession = ''
+        let lastWheelKey = ''
+        const wheelKey = (kind, sessionId) => `${kind}${MODEL_KEY_SEPARATOR}${sessionId}`
         const picker = {
           phase: 'closed',
           kind: null,
@@ -1485,6 +1885,7 @@ window.__ModuleLoader__.load({
           generation: 0,
           unsubscribeDirectory: null,
           commitGate: null,
+          simple: null,
         }
 
         const publishPicker = () => {
@@ -1529,8 +1930,9 @@ window.__ModuleLoader__.load({
           picker.index = -1
           picker.baselineSignature = ''
           picker.pendingTarget = ''
+          picker.simple = null
           wheelState = { sign: 0, carry: 0 }
-          lastWheelSession = ''
+          lastWheelKey = ''
           publishPicker()
         }
 
@@ -1539,6 +1941,7 @@ window.__ModuleLoader__.load({
           if (trigger === null || !trigger.isConnected) return false
           if (trigger.disabled || trigger.getAttribute('aria-busy') === 'true') return false
           if (trigger.getAttribute('aria-expanded') === 'true') return false
+          if (document.querySelector('[role="menu"]') !== null) return false
           const scope = trigger.closest('[data-conversation-session]')
           const sessionId = scope === null ? '' : (scope.getAttribute('data-conversation-session') ?? '')
           return sessionId === picker.sessionId
@@ -1559,7 +1962,14 @@ window.__ModuleLoader__.load({
         }
 
         const pushFailure = (kind, message) => {
-          notices.push(t(kind === 'model' ? 'error.model' : 'error.effort', { message }))
+          const keys = {
+            model: 'error.model',
+            effort: 'error.effort',
+            workspace: 'error.workspace',
+            agentPreset: 'error.agentPreset',
+            permission: 'error.permission',
+          }
+          notices.push(t(keys[kind] ?? 'error.permission', { message }))
         }
 
         const onDirectoryChange = () => {
@@ -1576,14 +1986,272 @@ window.__ModuleLoader__.load({
           if (!optionAvailable(state, picker.kind, picker.choices[picker.index])) endPicker()
         }
 
-        const sessionNeedsConfirmation = (sessionId) => {
+        const readSessionSnapshot = (sessionId) => {
+          try {
+            return ctx.sessions.binding(sessionId)?.session.getSnapshot()
+          } catch {
+            return undefined
+          }
+        }
+
+        const permissionCurrentValue = (sessionId) => {
+          if (sessionId === '') return undefined
+          try {
+            const session = ctx.sessions.binding(sessionId)?.session
+            const value = session?.projections?.faceOf?.('permissions')?.getSnapshot?.()
+            return typeof value?.currentValue === 'string' ? value.currentValue : undefined
+          } catch {
+            return undefined
+          }
+        }
+
+        const developerToolsEnabled = () => {
+          try {
+            const form = ctx.configForms.get('ui-settings')
+            return form?.getSnapshot?.()?.value?.enabled !== false
+          } catch {
+            return true
+          }
+        }
+
+        const readWorkspaceSnapshot = (trigger, sessionId) => {
+          const service = workspaceService()
+          if (service === undefined || service.list === undefined) return null
           let snapshot
           try {
-            snapshot = ctx.sessions.binding(sessionId)?.session.getSnapshot()
+            snapshot = service.list.getSnapshot()
           } catch {
-            snapshot = undefined
+            return null
           }
-          return needsSwitchConfirmation(snapshot)
+          if (snapshot?.phase !== 'ready' || !Array.isArray(snapshot.items)) return null
+          const defaultName = translateOr(
+            hostTranslator('workspace'),
+            'workspace.defaultName',
+            'Default workspace',
+          )
+          const choices = buildWorkspaceChoices(snapshot.items, defaultName)
+          if (choices.length === 0) return null
+          let currentKey = choiceKeyFromLabel(choices, trigger.textContent)
+          if (currentKey === undefined && sessionId !== '') {
+            const member = snapshot.items.find(item =>
+              Array.isArray(item.sessionIds) && item.sessionIds.includes(sessionId))
+            if (member !== undefined) currentKey = member.workspaceId
+          }
+          return { choices, currentKey }
+        }
+
+        const readAgentPresetSnapshot = (trigger, sessionId) => {
+          if (agentPresetState.status !== 'ready') return null
+          const choices = buildAgentPresetChoices(
+            agentPresetState.presets,
+            developerToolsEnabled(),
+            hostTranslator('settings.agentPreset'),
+          )
+          if (choices.length === 0) return null
+          let currentKey = choiceKeyFromLabel(choices, trigger.textContent)
+          if (currentKey === undefined && sessionId !== '') {
+            try {
+              const summary = ctx.sessions.list.getSnapshot().byId[sessionId]
+              if (typeof summary?.projectionValues?.agentPreset === 'string') {
+                currentKey = summary.projectionValues.agentPreset
+              }
+            } catch {
+              // The visible label and the roster default remain the fallbacks.
+            }
+          }
+          if (currentKey === undefined) {
+            const fallback = agentPresetState.presets.find(preset =>
+              preset?.isDefault === true && preset?.broken === undefined)
+            if (fallback !== undefined) currentKey = fallback.id
+          }
+          return { choices, currentKey }
+        }
+
+        const readPermissionSnapshot = (_trigger, sessionId) => {
+          if (permissionCatalogState.status !== 'ready' || permissionCatalogState.options.length === 0) return null
+          const currentKey = permissionCurrentValue(sessionId)
+          if (currentKey === undefined) return null
+          return {
+            choices: buildPermissionChoices(
+              permissionCatalogState.options,
+              hostTranslator('permission.access'),
+            ),
+            currentKey,
+          }
+        }
+
+        const readSelectorSnapshot = (kind, trigger, sessionId) => {
+          if (kind === 'workspace') return readWorkspaceSnapshot(trigger, sessionId)
+          if (kind === 'agentPreset') return readAgentPresetSnapshot(trigger, sessionId)
+          if (kind === 'permission') return readPermissionSnapshot(trigger, sessionId)
+          return null
+        }
+
+        const runPermissionCommand = async (sessionId, value) => {
+          const session = sessionId === '' ? undefined : ctx.sessions.binding(sessionId)?.session
+          if (session === undefined || typeof session.command !== 'function') {
+            throw new Error(t('error.permissionUnavailable'))
+          }
+          const result = await session.command(`/permission ${value}`)
+          if (result?.ok !== true) {
+            throw new Error(`${result?.error?.code ?? 'error'}: ${result?.error?.message ?? 'unknown'}`)
+          }
+          if (result.value?.matched !== true) throw new Error(t('error.permissionUnavailable'))
+        }
+
+        const sleep = ms => new Promise(resolve => globalThis.setTimeout(resolve, ms))
+        const waitFor = async (predicate, timeout) => {
+          const deadline = Date.now() + timeout
+          for (;;) {
+            const value = predicate()
+            if (value) return value
+            if (Date.now() >= deadline) return null
+            await sleep(10)
+          }
+        }
+
+        /**
+         * Apply one target by clicking the official menu item. The menu stays
+         * hidden and is used only as the product's own action channel, so its
+         * draft adoption, staging and risk confirmation remain authoritative.
+         */
+        const activateOfficialMenuItem = async (trigger, expectedIndex, expectedLabel) => {
+          if (!(trigger instanceof HTMLElement) || !trigger.isConnected) return { ok: false, reason: 'missing' }
+          if (trigger.disabled || trigger.getAttribute('aria-busy') === 'true') return { ok: false, reason: 'disabled' }
+          if (trigger.getAttribute('aria-expanded') === 'true') return { ok: false, reason: 'expanded' }
+          if (document.querySelector('[role="menu"]') !== null) return { ok: false, reason: 'menu-open' }
+          const root = document.documentElement
+          const marker = 'data-dsw-wheel-menu-hidden'
+          root.setAttribute(marker, 'true')
+          let menu = null
+          let closeMenu = false
+          try {
+            trigger.click()
+            menu = await waitFor(() => document.querySelector('[role="menu"]'), 800)
+            if (menu === null) return { ok: false, reason: 'no-menu' }
+            const items = Array.from(menu.querySelectorAll('[role="menuitem"]'))
+            if (items.length === 0) return { ok: false, reason: 'no-items' }
+            const labels = items.map(item => item.textContent.trim())
+            const index = matchMenuItemIndex(labels, expectedIndex, expectedLabel)
+            if (index < 0) {
+              closeMenu = true
+              return { ok: false, reason: 'target-mismatch' }
+            }
+            const item = items[index]
+            if (item.disabled === true || item.getAttribute('aria-disabled') === 'true') {
+              closeMenu = true
+              return { ok: false, reason: 'target-disabled' }
+            }
+            item.click()
+            const settled = await waitFor(() => !menu.isConnected, 800)
+            if (!settled) {
+              closeMenu = true
+              return { ok: false, reason: 'not-applied' }
+            }
+            return { ok: true }
+          } catch (error) {
+            closeMenu = true
+            return {
+              ok: false,
+              reason: 'exception',
+              message: error instanceof Error ? error.message : String(error),
+            }
+          } finally {
+            root.removeAttribute(marker)
+            if (closeMenu && menu !== null && menu.isConnected) {
+              try { trigger.click() } catch {
+                // Best-effort cleanup of the hidden menu.
+              }
+            }
+          }
+        }
+
+        const submitSimplePicker = async (target, targetIndex, skipPermissionRiskConfirmation) => {
+          const token = picker.generation
+          const kind = picker.kind
+          const trigger = picker.trigger
+          const sessionId = picker.sessionId
+          if (picker.commitGate !== null) {
+            picker.commitGate.clear()
+            picker.commitGate = null
+          }
+          picker.phase = 'committing'
+          publishPicker()
+          const directPermission = kind === 'permission'
+            && (!permissionNeedsRiskConfirmation(target.key)
+              || skipPermissionRiskConfirmation === true)
+          if (directPermission) {
+            try {
+              await runPermissionCommand(sessionId, target.key)
+            } catch (error) {
+              if (token !== picker.generation) return
+              pushFailure(kind, error instanceof Error ? error.message : String(error))
+              endPicker()
+              return
+            }
+            if (token !== picker.generation) return
+            endPicker()
+            return
+          }
+          const result = await activateOfficialMenuItem(trigger, targetIndex, target.label)
+          if (token !== picker.generation) return
+          if (!result.ok) {
+            const message = result.reason === 'exception' && typeof result.message === 'string'
+              ? result.message
+              : t('error.menuUnavailable')
+            pushFailure(kind, message)
+          }
+          endPicker()
+        }
+
+        const settleSimplePicker = async () => {
+          if (picker.phase !== 'open' || picker.simple === null) return
+          if (!validateAnchor()) {
+            endPicker()
+            return
+          }
+          const fresh = picker.simple.read()
+          if (fresh === null || fresh.currentKey !== picker.simple.currentKey) {
+            endPicker()
+            return
+          }
+          const highlighted = picker.choices[picker.index]
+          if (highlighted === undefined) {
+            endPicker()
+            return
+          }
+          const freshIndex = fresh.choices.findIndex(choice => choice.key === highlighted.key)
+          if (freshIndex < 0) {
+            endPicker()
+            return
+          }
+          const target = fresh.choices[freshIndex]
+          if (target.key === fresh.currentKey) {
+            endPicker()
+            return
+          }
+          const settings = preferences.getSnapshot()
+          const skipPermissionRiskConfirmation = settings.skipPermissionRiskConfirmation === true
+          picker.simple.skipPermissionRiskConfirmation = skipPermissionRiskConfirmation
+          if (picker.kind === 'permission'
+              && needsPermissionSwitchConfirmation(
+                target.key,
+                readSessionSnapshot(picker.sessionId),
+                settings.confirm,
+                skipPermissionRiskConfirmation,
+              )) {
+            picker.pendingTarget = target.label
+            picker.simple.pendingKey = target.key
+            picker.choices = fresh.choices
+            picker.index = freshIndex
+            picker.phase = 'confirm'
+            publishPicker()
+            return
+          }
+          picker.choices = fresh.choices
+          picker.index = freshIndex
+          publishPicker()
+          await submitSimplePicker(target, freshIndex, skipPermissionRiskConfirmation)
         }
 
         // The selection the highlighted row would submit, or null when the
@@ -1653,7 +2321,12 @@ window.__ModuleLoader__.load({
         // Runs after the settle delay; decides between an automatic commit
         // and an explicit confirmation for conversations that are not new.
         const settleHighlight = () => {
-          if (picker.phase !== 'open' || picker.directory === null) return
+          if (picker.phase !== 'open') return
+          if (picker.simple !== null) {
+            void settleSimplePicker()
+            return
+          }
+          if (picker.directory === null) return
           if (!validateAnchor()) {
             endPicker()
             return
@@ -1670,7 +2343,8 @@ window.__ModuleLoader__.load({
             return
           }
           const kind = picker.kind
-          if (!preferences.getSnapshot().confirm || !sessionNeedsConfirmation(picker.sessionId)) {
+          const snapshot = readSessionSnapshot(picker.sessionId)
+          if (!needsPluginSwitchConfirmation(kind, snapshot, preferences.getSnapshot().confirm)) {
             void submitSelection(selection, kind)
             return
           }
@@ -1680,7 +2354,38 @@ window.__ModuleLoader__.load({
         }
 
         const confirmPending = () => {
-          if (picker.phase !== 'confirm' || picker.directory === null) return
+          if (picker.phase !== 'confirm') return
+          if (picker.simple !== null) {
+            if (!validateAnchor()) {
+              endPicker()
+              return
+            }
+            const fresh = picker.simple.read()
+            if (fresh === null || fresh.currentKey !== picker.simple.currentKey) {
+              endPicker()
+              return
+            }
+            const key = picker.simple.pendingKey
+            const freshIndex = fresh.choices.findIndex(choice => choice.key === key)
+            if (freshIndex < 0) {
+              endPicker()
+              return
+            }
+            const target = fresh.choices[freshIndex]
+            if (target.key === fresh.currentKey) {
+              endPicker()
+              return
+            }
+            const skipPermissionRiskConfirmation = picker.simple.skipPermissionRiskConfirmation === true
+            picker.pendingTarget = ''
+            picker.simple.pendingKey = ''
+            picker.choices = fresh.choices
+            picker.index = freshIndex
+            publishPicker()
+            void submitSimplePicker(target, freshIndex, skipPermissionRiskConfirmation)
+            return
+          }
+          if (picker.directory === null) return
           if (!validateAnchor()) {
             endPicker()
             return
@@ -1702,7 +2407,10 @@ window.__ModuleLoader__.load({
 
         const openPicker = (hit, directory, state, choices, index) => {
           if (picker.commitGate !== null) picker.commitGate.clear()
-          if (picker.unsubscribeDirectory !== null) picker.unsubscribeDirectory()
+          if (picker.unsubscribeDirectory !== null) {
+            picker.unsubscribeDirectory()
+            picker.unsubscribeDirectory = null
+          }
           picker.generation += 1
           picker.phase = 'open'
           picker.kind = hit.kind
@@ -1714,6 +2422,39 @@ window.__ModuleLoader__.load({
           picker.baselineSignature = currentSignature(state.current)
           picker.pendingTarget = ''
           picker.unsubscribeDirectory = directory.store.subscribe(onDirectoryChange)
+          picker.commitGate = createCommitGate({
+            delay: preferences.getSnapshot().settleMs,
+            schedule: (fn, ms) => globalThis.setTimeout(fn, ms),
+            cancel: (handle) => globalThis.clearTimeout(handle),
+            onCommit: () => { settleHighlight() },
+          })
+          picker.commitGate.reset()
+          wheelState = { sign: 0, carry: 0 }
+          publishPicker()
+        }
+
+        const openSimplePicker = (hit, snapshot, choices, index) => {
+          if (picker.commitGate !== null) picker.commitGate.clear()
+          if (picker.unsubscribeDirectory !== null) {
+            picker.unsubscribeDirectory()
+            picker.unsubscribeDirectory = null
+          }
+          picker.generation += 1
+          picker.phase = 'open'
+          picker.kind = hit.kind
+          picker.sessionId = hit.sessionId
+          picker.trigger = hit.trigger
+          picker.directory = null
+          picker.choices = choices
+          picker.index = index
+          picker.baselineSignature = ''
+          picker.pendingTarget = ''
+          picker.simple = {
+            currentKey: snapshot.currentKey,
+            read: () => readSelectorSnapshot(hit.kind, hit.trigger, hit.sessionId),
+            pendingKey: '',
+            skipPermissionRiskConfirmation: false,
+          }
           picker.commitGate = createCommitGate({
             delay: preferences.getSnapshot().settleMs,
             schedule: (fn, ms) => globalThis.setTimeout(fn, ms),
@@ -1758,11 +2499,12 @@ window.__ModuleLoader__.load({
             }
             const direction = Math.sign(delta)
             const now = Date.now()
-            if (now - lastWheelAt > WHEEL_IDLE_MS || lastWheelSession !== picker.sessionId) {
+            const key = wheelKey(picker.kind, picker.sessionId)
+            if (now - lastWheelAt > WHEEL_IDLE_MS || lastWheelKey !== key) {
               wheelState = { sign: 0, carry: 0 }
             }
             lastWheelAt = now
-            lastWheelSession = picker.sessionId
+            lastWheelKey = key
             const deltaSign = delta < 0 ? -1 : 1
             if (wheelState.sign !== deltaSign) wheelState = { sign: deltaSign, carry: 0 }
             const consumed = consumeWheelDelta(wheelState, delta)
@@ -1780,16 +2522,31 @@ window.__ModuleLoader__.load({
           const hit = locateWheelTarget(target)
           if (hit === null) return
           if (hit.trigger.getAttribute('aria-expanded') === 'true') return
+          if (hit.trigger.disabled || hit.trigger.getAttribute('aria-busy') === 'true') return
+          if (document.querySelector('[role="menu"]') !== null) return
           const now = Date.now()
-          if (hit.sessionId !== lastWheelSession || now - lastWheelAt > WHEEL_IDLE_MS) {
+          const key = wheelKey(hit.kind, hit.sessionId)
+          if (key !== lastWheelKey || now - lastWheelAt > WHEEL_IDLE_MS) {
             wheelState = { sign: 0, carry: 0 }
           }
           const deltaSign = delta < 0 ? -1 : 1
           if (wheelState.sign !== deltaSign) wheelState = { sign: deltaSign, carry: 0 }
-          lastWheelSession = hit.sessionId
+          lastWheelKey = key
           lastWheelAt = now
-          if (hit.trigger.disabled || hit.trigger.getAttribute('aria-busy') === 'true') return
           const direction = Math.sign(delta)
+          if (hit.kind === 'workspace' || hit.kind === 'agentPreset' || hit.kind === 'permission') {
+            const snapshot = readSelectorSnapshot(hit.kind, hit.trigger, hit.sessionId)
+            if (snapshot === null) return
+            const targetIndex = initialChoiceIndex(snapshot.choices, snapshot.currentKey, direction)
+            if (targetIndex < 0) return
+            // Only swallow the page scroll when this wheel can start a switch.
+            event.preventDefault()
+            const consumed = consumeWheelDelta(wheelState, delta)
+            wheelState = consumed.next
+            if (!consumed.step) return
+            openSimplePicker(hit, snapshot, snapshot.choices, targetIndex)
+            return
+          }
           let directory
           try {
             directory = modelDirectories.directoryFor(hit.sessionId)
@@ -1887,6 +2644,8 @@ window.__ModuleLoader__.load({
           const switchTitleId = useId()
           const confirmHintId = useId()
           const settleHintId = useId()
+          const permissionTitleId = useId()
+          const skipPermissionRiskHintId = useId()
           const settleInputRef = useRef(null)
           const [settleDraft, setSettleDraft] = useState(formatSettleSeconds(current.settleMs))
           useEffect(() => { catalogStore.ensureLoaded() }, [])
@@ -1982,6 +2741,31 @@ window.__ModuleLoader__.load({
                   h('span', null, translate('settings.settleUnit'))
                 ),
                 h('p', { id: settleHintId, className: 'dsh-wheel-switching__hint' }, translate('settings.settleHint'))
+              ),
+              h('div', {
+                className: 'dsh-wheel-switching__section',
+                role: 'group',
+                'aria-labelledby': permissionTitleId,
+              },
+                h('h4', { id: permissionTitleId, className: 'dsh-wheel-switching__legend' }, translate('settings.permissionTitle')),
+                h('label', { className: 'dsh-wheel-switching__check-row' },
+                  h('input', {
+                    type: 'checkbox',
+                    className: 'dsh-wheel-switching__checkbox',
+                    checked: current.skipPermissionRiskConfirmation,
+                    disabled: !editable,
+                    'aria-describedby': skipPermissionRiskHintId,
+                    onChange: () => {
+                      preferences.setSkipPermissionRiskConfirmation(!preferences.getSnapshot().skipPermissionRiskConfirmation)
+                    },
+                  }),
+                  h('span', { className: 'dsh-wheel-switching__provider-title' }, translate('settings.skipPermissionRiskLabel'))
+                ),
+                h('p', {
+                  id: skipPermissionRiskHintId,
+                  className: 'dsh-wheel-switching__hint',
+                  'data-tone': 'warn',
+                }, translate('settings.skipPermissionRiskHint'))
               ),
               h('div', { className: 'dsh-wheel-switching__section' },
                 h('h4', { id: modelsTitleId, className: 'dsh-wheel-switching__legend' }, translate('settings.modelsTitle')),
@@ -2116,19 +2900,35 @@ window.__ModuleLoader__.load({
             }
           }, [snapshot.anchor, snapshot.phase, snapshot.index, snapshot.options])
 
-          const title = translate(snapshot.kind === 'model' ? 'picker.modelLabel' : 'picker.effortLabel')
+          const titleKeys = {
+            model: 'picker.modelLabel',
+            effort: 'picker.effortLabel',
+            workspace: 'picker.workspaceLabel',
+            agentPreset: 'picker.agentPresetLabel',
+            permission: 'picker.permissionLabel',
+          }
+          const title = translate(titleKeys[snapshot.kind] ?? 'picker.modelLabel')
           const rows = snapshot.options.map((option, index) => {
             const distance = Math.abs(index - snapshot.index)
             const active = index === snapshot.index
             const key = snapshot.kind === 'model'
               ? option.key
-              : (option.id === undefined ? '\u0000default' : option.id)
+              : snapshot.kind === 'effort'
+                ? (option.id === undefined ? '\u0000default' : option.id)
+                : option.key
             const label = snapshot.kind === 'model'
               ? (option.modelName || option.model)
-              : (option.id === undefined ? translate('picker.defaultEffort') : (option.name || option.id))
+              : snapshot.kind === 'effort'
+                ? (option.id === undefined ? translate('picker.defaultEffort') : (option.name || option.id))
+                : (option.label || option.key)
             const sublabel = snapshot.kind === 'model'
               ? (option.provider === 'deepseek-account' ? translate('provider.account') : (option.providerName || option.provider))
-              : null
+              : snapshot.kind === 'effort'
+                ? null
+                : (option.detail || null)
+            const badge = snapshot.kind === 'workspace' || snapshot.kind === 'agentPreset' || snapshot.kind === 'permission'
+              ? option.badge
+              : undefined
             return h('div', {
               key,
               id: `dsh-wheel-switching-option-${index}`,
@@ -2141,8 +2941,14 @@ window.__ModuleLoader__.load({
                 opacity: distance === 0 ? 1 : distance === 1 ? 0.55 : 0.22,
               },
             },
-            h('span', { className: 'dsh-wheel-switching__picker-name' }, label),
-            sublabel === null ? null : h('span', { className: 'dsh-wheel-switching__picker-sub' }, sublabel)
+            h('span', { className: 'dsh-wheel-switching__picker-line' },
+              h('span', { className: 'dsh-wheel-switching__picker-name', title: label }, label),
+              badge === undefined ? null : h('span', { className: 'dsh-wheel-switching__picker-badge' }, badge)
+            ),
+            sublabel === null ? null : h('span', {
+              className: 'dsh-wheel-switching__picker-sub',
+              title: sublabel,
+            }, sublabel)
             )
           })
           const trackOffset = PICKER_CENTER_OFFSET - snapshot.index * PICKER_ROW_HEIGHT
@@ -2227,7 +3033,17 @@ window.__ModuleLoader__.load({
             }
           }, [onCancel])
 
-          const title = translate(snapshot.kind === 'model' ? 'confirm.title.model' : 'confirm.title.effort')
+          const titleKeys = {
+            model: 'confirm.title.model',
+            effort: 'confirm.title.effort',
+            permission: 'confirm.title.permission',
+          }
+          const hintKeys = {
+            model: 'confirm.hint',
+            effort: 'confirm.hint',
+            permission: 'confirm.hint.permission',
+          }
+          const title = translate(titleKeys[snapshot.kind] ?? 'confirm.title.model')
           return h('div', {
             ref: panelRef,
             className: 'dsh-wheel-switching__confirm',
@@ -2247,7 +3063,7 @@ window.__ModuleLoader__.load({
           h('p', {
             id: 'dsh-wheel-switching-confirm-hint',
             className: 'dsh-wheel-switching__confirm-hint',
-          }, translate('confirm.hint')),
+          }, translate(hintKeys[snapshot.kind] ?? 'confirm.hint')),
           h('div', { className: 'dsh-wheel-switching__confirm-actions' },
             h('button', {
               type: 'button',
