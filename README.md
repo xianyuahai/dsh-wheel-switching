@@ -18,8 +18,8 @@ includes, and whether permission switches skip the DSH risk confirmation.
 
 ## Compatibility
 
-- **Tested with:** DSH `0.3.0-rc.2`, in the DSH Web client.
-- **Declared range:** `engines.dsh` is `^0.3.0-rc.2`. The range also admits later `0.3.x` releases, but those have not been tested. DSH `0.4.x` is refused by the version check.
+- **Tested with:** DSH `0.4.0-rc.1`, in the DSH Web client.
+- **Declared range:** `engines.dsh` is `^0.4.0-rc.1`. The range also admits the `0.4.0` release and later `0.4.x` releases, but those have not been tested. DSH `0.5.x` is refused by the version check.
 - The plugin uses DSH's client slots, session services, catalogs, and the current composer DOM to find the model/effort labels and the workspace, Agent-preset, and permission controls. These are not a stable public UI contract. A DSH update can stop some controls from responding until the plugin is updated.
 - A model must be available through the current session's model catalog for model switching to be useful. Reasoning-effort switching appears only for models that expose effort levels.
 - Workspace and mode switching are available before a session starts. Permission switching requires a session and follows the host's permission catalog (including experimental presets only when the host offers them).
@@ -39,7 +39,7 @@ Replace `web` with another profile name if needed. The package ships its browser
 To test a build that is not in the npm registry, create a tarball with `npm pack`, then install that file into a disposable or test profile:
 
 ```sh
-dsh plugin --profile web add ./dsh-wheel-switching-0.1.1.tgz
+dsh plugin --profile web add ./dsh-wheel-switching-0.1.2.tgz
 ```
 
 ## Use
@@ -113,7 +113,7 @@ The plugin has no network requests of its own, no telemetry, and no external ser
 
 ## Troubleshooting
 
-- **Scrolling does nothing.** Confirm the profile uses DSH `0.3.0-rc.2`, the bundle is enabled, the pointer is over the target control (not the surrounding composer), and that control is available. Model/effort needs a session with a model; permission needs a session and a loaded permission catalog; workspace and mode need their host catalogs to have loaded.
+- **Scrolling does nothing.** Confirm the profile uses DSH `0.4.0-rc.1`, the bundle is enabled, the pointer is over the target control (not the surrounding composer), and that control is available. Model/effort needs a session with a model; permission needs a session and a loaded permission catalog; workspace and mode need their host catalogs to have loaded.
 - **No model drum choices.** Check that the provider catalog has loaded and that at least one model is checked on the plugin page. Failed providers do not appear in the wheel.
 - **The session is reported as in use.** Another DSH process may be using it. Quit other DSH windows or instances and try again.
 - **A provider disappeared from the wheel.** If its catalog failed to load, it is not shown; after the catalog succeeds, check the provider again on the plugin page. If the provider was removed, its rules were cleaned up as documented.

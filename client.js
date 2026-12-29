@@ -1695,7 +1695,7 @@ html[data-dsw-wheel-menu-hidden="true"] [role="menu"] {
     }
 
     return {
-      inject: ['locale', 'modelDirectories', 'slots', 'remote', 'remote.models', 'sessions', 'configForms'],
+      inject: ['locale', 'modelDirectories', 'slots', 'remote', 'remote:models', 'sessions', 'configForms'],
       apply(ctx) {
         ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'wheel-switching: dictionaries')
         const t = ctx.locale.bind(NS)
@@ -1717,7 +1717,7 @@ html[data-dsw-wheel-menu-hidden="true"] [role="menu"] {
 
         const remoteAgentPresets = () => {
           try {
-            return (typeof ctx.get === 'function' ? ctx.get('remote.agentPresets') : undefined)
+            return (typeof ctx.get === 'function' ? ctx.get('remote:agentPresets') : undefined)
               ?? ctx.remote?.agentPresets
           } catch {
             return undefined
@@ -1725,7 +1725,7 @@ html[data-dsw-wheel-menu-hidden="true"] [role="menu"] {
         }
         const remotePermissionPresets = () => {
           try {
-            return (typeof ctx.get === 'function' ? ctx.get('remote.permissionPresets') : undefined)
+            return (typeof ctx.get === 'function' ? ctx.get('remote:permissionPresets') : undefined)
               ?? ctx.remote?.permissionPresets
           } catch {
             return undefined
@@ -1796,11 +1796,11 @@ html[data-dsw-wheel-menu-hidden="true"] [role="menu"] {
           }
         }
 
-        ctx.inject(['remote.agentPresets'], () => {
+        ctx.inject(['remote:agentPresets'], () => {
           void loadAgentPresets()
           return () => { agentPresetLoad += 1 }
         })
-        ctx.inject(['remote.permissionPresets'], () => {
+        ctx.inject(['remote:permissionPresets'], () => {
           void loadPermissionCatalog()
           return () => { permissionCatalogLoad += 1 }
         })

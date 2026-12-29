@@ -12,8 +12,9 @@ in `engines.dsh` must agree with the supported range.
 | DSH version | Surface | Status |
 | --- | --- | --- |
 | `0.3.0-rc.2` | DSH Web client | Supported for `0.1.0` |
+| `0.4.0-rc.1` | DSH Web client | Supported for `0.1.2` |
 
-Later `0.3.x` versions are accepted by `^0.3.0-rc.2` but are not supported until
+Later `0.4.x` versions are accepted by `^0.4.0-rc.1` but are not supported until
 they are listed above. Do not widen `engines.dsh` to the next minor version
 without a row for it.
 
